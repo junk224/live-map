@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>参戦記録マップ</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  display: flex; flex-direction: column; height: 100vh;
+  background: #f0f2f5;
+}
+header {
+  background: #1a73e8; color: #fff; padding: 8px 14px;
+  box-shadow: 0 2px 4px rgba(0,0,0,.15); z-index: 1000;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+header h1 { font-size: 16px; font-weight: 600; letter-spacing: .05em; margin-right: auto; }
+#toggleForm {
+  background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.4);
+  color: #fff; padding: 4px 12px; border-radius: 20px; cursor: pointer;
+  font-size: 12px; transition: background .2s; white-space: nowrap;
+}
+#toggleForm:hover { background: rgba(255,255,255,.35); }
+
+.mode-switch {
+  display: flex; align-items: center; gap: 6px; font-size: 11px; color: rgba(255,255,255,.8);
+}
+.mode-switch input[type="checkbox"] {
+  appearance: none; width: 36px; height: 20px;
+  background: rgba(255,255,255,.3); border-radius: 10px;
+  position: relative; cursor: pointer; transition: background .2s; flex-shrink: 0;
+}
+.mode-switch input[type="checkbox"]::before {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 16px; height: 16px; background: #fff; border-radius: 50%;
+  transition: transform .2s;
+}
+.mode-switch input[type="checkbox"]:checked { background: #34a853; }
+.mode-switch input[type="checkbox"]:checked::before { transform: translateX(16px); }
+.mode-label { font-weight: 600; }
+.mode-label.active { color: #fff; }
+.mode-label.inactive { opacity: .5; }
+
+#modeBanner {
+  text-align: center; padding: 3px 10px; font-size: 11px; font-weight: 600; z-index: 999;
+}
+#modeBanner.personal { background: #e8f0fe; color: #1a73e8; }
+#modeBanner.public { background: #e6f4ea; color: #2e7d32; }
+#map { flex: 1; width: 100%; }
+
+#formPanel {
+  position: fixed; top: 0; right: -420px; width: 400px; max-width: 92vw;
+  height: 100vh; background: #fff; box-shadow: -2px 0 12px rgba(0,0,0,.15);
+  z-index: 2000; transition: right .3s ease; display: flex; flex-direction: column;
+}
+#formPanel.open { right: 0; }
+#formHeader {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 18px; border-bottom: 1px solid #e0e0e0;
+}
+#formHeader h2 { font-size: 16px; font-weight: 600; }
+#formHeader .mode-badge {
+  font-size: 10px; padding: 1px 8px; border-radius: 10px; font-weight: 600;
+}
+#formHeader .mode-badge.personal { background: #e8f0fe; color: #1a73e8; }
+#formHeader .mode-badge.public { background: #e6f4ea; color: #2e7d32; }
+#closeForm {
+  background: none; border: none; font-size: 24px; cursor: pointer; color: #888; padding: 0 4px; line-height: 1;
+}
+#closeForm:hover { color: #333; }
+#formBody { padding: 14px 18px; flex: 1; overflow-y: auto; }
+.form-group { margin-bottom: 11px; }
+.form-group label {
+  display: block; font-size: 12px; font-weight: 600; color: #555; margin-bottom: 2px;
+}
+.form-group input, .form-group textarea {
+  width: 100%; padding: 7px 10px; border: 1px solid #ccc; border-radius: 4px;
+  font-size: 14px; font-family: inherit; transition: border-color .2s; background: #fafafa;
+}
+.form-group input:focus, .form-group textarea:focus {
+  outline: none; border-color: #1a73e8; background: #fff;
+  box-shadow: 0 0 0 2px rgba(26,115,232,.12);
+}
+.form-group select {
+  width: 100%; padding: 7px 10px; border: 1px solid #ccc; border-radius: 4px;
+  font-size: 14px; font-family: inherit; background: #fafafa; cursor: pointer;
+  transition: border-color .2s; appearance: auto;
+}
+.form-group select:focus {
+  outline: none; border-color: #1a73e8; background: #fff;
+  box-shadow: 0 0 0 2px rgba(26,115,232,.12);
+}
+.form-group textarea { resize: vertical; min-height: 56px; }
+.search-wrap { position: relative; }
+.search-row { display: flex; gap: 6px; }
+.search-row input { flex: 1; }
+.search-row button {
+  padding: 7px 14px; background: #34a853; color: #fff; border: none;
+  border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap; transition: background .2s;
+}
+.search-row button:hover { background: #2d9249; }
+.search-row button:disabled { background: #a8dab5; cursor: default; }
+#searchResults {
+  display: none; position: absolute; top: 100%; left: 0; right: 70px; z-index: 2100;
+  background: #fff; border: 1px solid #ccc; border-top: none; border-radius: 0 0 4px 4px;
+  max-height: 200px; overflow-y: auto; box-shadow: 0 4px 8px rgba(0,0,0,.12);
+}
+#searchResults.show { display: block; }
+#searchResults .sr-item {
+  padding: 7px 10px; cursor: pointer; font-size: 13px; border-bottom: 1px solid #f0f0f0;
+  transition: background .1s;
+}
+#searchResults .sr-item:last-child { border-bottom: none; }
+#searchResults .sr-item:hover { background: #e8f0fe; }
+#searchResults .sr-item .sr-name { font-weight: 600; }
+#searchResults .sr-item .sr-addr { font-size: 11px; color: #888; }
+#searchResults .sr-item .sr-source { font-size: 10px; color: #aaa; margin-left: 4px; }
+#searchResults .sr-note {
+  padding: 7px 10px; font-size: 12px; color: #999; text-align: center;
+}
+.form-row { display: flex; gap: 8px; }
+.form-row .form-group { flex: 1; }
+#registerBtn {
+  width: 100%; padding: 10px; background: #1a73e8; color: #fff; border: none;
+  border-radius: 4px; font-size: 15px; font-weight: 600; cursor: pointer;
+  transition: background .2s; margin-top: 2px;
+}
+#registerBtn:hover { background: #1557b0; }
+#clickHint { font-size: 11px; color: #999; margin-top: 6px; text-align: center; }
+
+#overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,.3); z-index: 1999;
+}
+#overlay.show { display: block; }
+
+#locateBtn {
+  position: absolute; bottom: 100px; right: 14px; z-index: 1000;
+  width: 40px; height: 40px; border-radius: 50%; border: 2px solid rgba(0,0,0,.2);
+  background: #fff; cursor: pointer; box-shadow: 0 1px 5px rgba(0,0,0,.25);
+  display: flex; align-items: center; justify-content: center; transition: background .15s;
+}
+#locateBtn:hover { background: #f4f4f4; }
+#locateBtn svg { width: 20px; height: 20px; fill: none; stroke: #666; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#locateBtn.active svg { stroke: #1a73e8; }
+#locateBtn.loading { opacity: .6; pointer-events: none; }
+
+.leaflet-popup-content { font-size: 13px; line-height: 1.5; min-width: 230px; max-height: 380px; overflow-y: auto; }
+.popup-name { font-weight: 700; font-size: 15px; margin-bottom: 1px; }
+.popup-addr { color: #777; font-size: 12px; margin-bottom: 4px; }
+.popup-facilities { display:flex; flex-wrap:wrap; gap:3px 8px; margin:4px 0 2px; font-size:11px; color:#555; }
+.popup-facilities .fac-on { color:#2ecc71; font-weight:600; }
+.popup-facilities .fac-off { color:#e74c3c; }
+.popup-facilities .fac-unknown { color:#bbb; }
+.popup-records { margin-top: 4px; border-top: 1px solid #e8e8e8; padding-top: 4px; }
+.popup-record {
+  padding: 4px 0; border-bottom: 1px solid #f0f0f0; font-size: 12px;
+  display: flex; align-items: flex-start; gap: 6px;
+}
+.popup-record:last-child { border-bottom: none; }
+.popup-record .r-body { flex: 1; min-width: 0; }
+.popup-record .r-actions { display: flex; gap: 2px; flex-shrink: 0; padding-top: 1px; }
+.popup-record .r-actions button {
+  background: none; border: none; cursor: pointer; font-size: 11px; padding: 1px 4px; border-radius: 3px; line-height: 1;
+}
+.popup-record .r-actions .r-edit { color: #1a73e8; }
+.popup-record .r-actions .r-edit:hover { background: #e8f0fe; }
+.popup-record .r-actions .r-del { color: #e74c3c; }
+.popup-record .r-actions .r-del:hover { background: #fce8e6; }
+.popup-record .r-live { font-weight: 600; color: #1a73e8; }
+.popup-record .r-date { color: #888; margin-left: 6px; font-size: 11px; }
+.popup-record .r-memo { color: #555; margin-top: 1px; font-size: 11px; }
+.popup-dist { color: #1a73e8; font-weight: 600; margin-top: 4px; padding-top: 4px; border-top: 1px solid #e8e8e8; }
+.popup-no-records { color: #aaa; font-size: 12px; font-style: italic; margin-top: 2px; }
+.popup-add { display: inline-block; margin-top: 6px; font-size: 12px; color: #1a73e8; cursor: pointer; text-decoration: underline; }
+
+@media (max-width: 480px) {
+  header h1 { font-size: 14px; width: 100%; }
+  .mode-switch { order: 1; }
+  #toggleForm { order: 2; margin-left: auto; }
+  #formPanel { max-width: 100vw; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>参戦記録マップ</h1>
+  <div class="mode-switch">
+    <span class="mode-label active" id="lblPersonal">個人</span>
+    <input type="checkbox" id="modeToggle">
+    <span class="mode-label inactive" id="lblPublic">公開</span>
+  </div>
+  <button id="toggleForm">＋ 記録を追加</button>
+</header>
+
+<div id="modeBanner" class="personal">個人用マップ（データはローカルに保存されます）</div>
+
+<div id="map"></div>
+<button id="locateBtn" title="現在地を取得">
+  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+</button>
+
+<div id="overlay"></div>
+
+<div id="formPanel">
+  <div id="formHeader">
+    <h2>参戦記録を追加 <span class="mode-badge personal" id="formModeBadge">個人</span></h2>
+    <button id="closeForm">&times;</button>
+  </div>
+  <div id="formBody">
+    <div class="form-group">
+      <label>会場名</label>
+      <div class="search-wrap">
+        <div class="search-row">
+          <input type="text" id="fName" placeholder="会場名を入力（例: 東京ドーム）" list="venueList" autocomplete="off">
+          <button id="searchBtn">検索</button>
+        </div>
+        <div id="searchResults"></div>
+      </div>
+      <datalist id="venueList"></datalist>
+    </div>
+    <div class="form-group">
+      <label>住所</label>
+      <input type="text" id="fAddress" placeholder="自動入力されます" readonly>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>緯度</label>
+        <input type="number" id="fLat" step="any" placeholder="地図クリック or 検索">
+      </div>
+      <div class="form-group">
+        <label>経度</label>
+        <input type="number" id="fLng" step="any" placeholder="地図クリック or 検索">
+      </div>
+    </div>
+    <div class="form-group">
+      <label>ライブ名</label>
+      <input type="text" id="fLive" placeholder="例: ○○ツアー2025">
+    </div>
+    <div class="form-group">
+      <label>日付</label>
+      <input type="date" id="fDate">
+    </div>
+    <div class="form-group">
+      <label>メモ</label>
+      <textarea id="fMemo" placeholder="感想やセットリストなど"></textarea>
+    </div>
+    <div style="margin:12px 0;border-top:1px solid #e0e0e0;padding-top:10px">
+      <div style="font-size:12px;font-weight:600;color:#555;margin-bottom:6px">会場設備</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>食事エリア</label>
+          <select id="fFood"><option value="">不明</option><option value="あり">あり</option><option value="なし">なし</option></select>
+        </div>
+        <div class="form-group">
+          <label>駐車場</label>
+          <select id="fParking"><option value="">不明</option><option value="あり">あり</option><option value="なし">なし</option></select>
+        </div>
+      </div>
+    </div>
+    <button id="registerBtn">登録</button>
+    <p id="clickHint">※ 地図クリックで緯度経度を自動入力、会場名の「検索」で住所を自動取得</p>
+  </div>
+</div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+// ======================== Supabase ========================
+const SUPABASE_URL = "https://kndxsnzhhlvwhulnfdhj.supabase.co";
+const SUPABASE_KEY = "sb_publishable_y7iJ22qM-E7kKDAhOue_Tw_P4Vo69rm";
+const TABLE = "live-map";
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let publicRecords = [];
+let publicVenueMap = new Map();
+
+async function supabaseFetch() {
+  const { data, error } = await supabase.from(TABLE).select("*");
+  if (error) throw error;
+  return data || [];
+}
+async function supabaseInsert(row) {
+  const { data, error } = await supabase.from(TABLE).insert(row).select();
+  if (error) throw error;
+  return data?.[0] || null;
+}
+async function supabaseUpdate(id, row) {
+  const { error } = await supabase.from(TABLE).update(row).eq("id", id);
+  if (error) throw error;
+}
+async function supabaseDelete(id) {
+  const { error } = await supabase.from(TABLE).delete().eq("id", id);
+  if (error) throw error;
+}
+
+// 公開モードのデータを一括取得してキャッシュ
+async function refreshPublicData() {
+  const rows = await supabaseFetch();
+  publicRecords = rows.map(r => ({ id: r.id, venueName: r.name, liveName: r.livename, date: r.date, memo: r.comment, food: r.food, parking: r.parking }));
+  publicVenueMap = new Map();
+  for (const r of rows) {
+    if (!publicVenueMap.has(r.name)) {
+      publicVenueMap.set(r.name, { name: r.name, address: r.address || "", lat: r.lat, lng: r.lng, food: r.food, parking: r.parking });
+    }
+  }
+}
+
+// ======================== サンプル会場 ========================
+const SAMPLE_VENUES = [
+  { name: "東京ドーム", address: "東京都文京区後楽1-3-61", lat: 35.7056, lng: 139.7519 },
+  { name: "京セラドーム大阪", address: "大阪府大阪市西区千代崎3丁目中2-1", lat: 34.6720, lng: 135.4765 },
+  { name: "バンテリンドーム ナゴヤ", address: "愛知県名古屋市東区大幸南1-1-1", lat: 35.1839, lng: 136.9478 },
+  { name: "PayPayドーム", address: "福岡県福岡市中央区地行浜2-2-2", lat: 33.5961, lng: 130.3626 },
+];
+
+// ======================== ユーティリティ ========================
+function calcDistance(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const toRad = (d) => d * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+function formatDist(m) { return m < 1000 ? `${Math.round(m)} m` : `${(m/1000).toFixed(1)} km`; }
+function uid() { return crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+// ======================== モード管理 ========================
+let isPublicMode = false;
+
+const modeToggle = document.getElementById("modeToggle");
+const lblPersonal = document.getElementById("lblPersonal");
+const lblPublic = document.getElementById("lblPublic");
+const modeBanner = document.getElementById("modeBanner");
+const formModeBadge = document.getElementById("formModeBadge");
+
+function updateModeUI(connErr) {
+  if (isPublicMode) {
+    lblPersonal.className = "mode-label inactive";
+    lblPublic.className = "mode-label active";
+    formModeBadge.className = "mode-badge public";
+    formModeBadge.textContent = "公開";
+    if (connErr) {
+      modeBanner.className = "public";
+      modeBanner.textContent = "⚠ Supabase接続エラー: " + connErr;
+    } else {
+      modeBanner.className = "public";
+      modeBanner.textContent = "公開マップ（データは Supabase で共有されます）";
+    }
+  } else {
+    lblPersonal.className = "mode-label active";
+    lblPublic.className = "mode-label inactive";
+    modeBanner.className = "personal";
+    modeBanner.textContent = "個人用マップ（データはローカルに保存されます）";
+    formModeBadge.className = "mode-badge personal";
+    formModeBadge.textContent = "個人";
+  }
+}
+
+modeToggle.addEventListener("change", async () => {
+  isPublicMode = modeToggle.checked;
+  updateModeUI();
+  await renderMap();
+  await updateDatalist();
+});
+
+// ======================== ストレージ（個人 = localStorage、公開 = Supabase） ========================
+function loadLocal(key, fb) { try { const r = localStorage.getItem(key); return r ? JSON.parse(r) : fb; } catch { return fb; } }
+function saveLocal(key, d) { localStorage.setItem(key, JSON.stringify(d)); }
+
+// 個人用：会場情報（施設単位）
+function getLocalVenues() { return loadLocal("sansen_venues", []); }
+function setLocalVenues(v) { saveLocal("sansen_venues", v); }
+// 個人用：参戦記録
+function getLocalRecords() { return loadLocal("sansen_records", []); }
+function setLocalRecords(r) { saveLocal("sansen_records", r); }
+
+// --- 公開モード用：Supabase の各行 = 1参戦記録（会場情報は各行に含まれる） ---
+// 全会場名リスト（サンプル＋記録に登場する会場）
+async function allVenues() {
+  if (isPublicMode) {
+    const seen = new Set(publicVenueMap.keys());
+    return [...SAMPLE_VENUES.filter(s => !seen.has(s.name)), ...publicVenueMap.values()];
+  }
+  const user = getLocalVenues();
+  const names = new Set(user.map(v => v.name));
+  return [...SAMPLE_VENUES.filter(s => !names.has(s.name)), ...user];
+}
+
+async function getRecordsForVenue(name) {
+  if (isPublicMode) {
+    return publicRecords.filter(r => r.venueName === name);
+  }
+  return getLocalRecords().filter(r => r.venueName === name);
+}
+
+async function getAllRecords() {
+  return isPublicMode ? publicRecords : getLocalRecords();
+}
+
+async function findVenueByName(name) {
+  const all = await allVenues();
+  return all.find(v => v.name === name) || null;
+}
+
+// ======================== アイコン ========================
+const icons = {
+  user: L.divIcon({
+    html: '<svg viewBox="0 0 32 32" width="22" height="22"><circle cx="16" cy="16" r="10" fill="#4285f4" stroke="#fff" stroke-width="3"/><circle cx="16" cy="16" r="4" fill="#fff"/></svg>',
+    iconSize: [22,22], iconAnchor: [11,11], className: "",
+  }),
+  sample: L.divIcon({
+    html: '<svg viewBox="0 0 32 44" width="26" height="36"><path d="M16 0C7.2 0 0 7.2 0 16c0 12 16 28 16 28s16-16 16-28C32 7.2 24.8 0 16 0z" fill="#e74c3c" stroke="#c0392b" stroke-width="1.5"/><circle cx="16" cy="14" r="7" fill="#fff"/></svg>',
+    iconSize: [26,36], iconAnchor: [13,36], popupAnchor: [0,-36], className: "",
+  }),
+  personal: L.divIcon({
+    html: '<svg viewBox="0 0 32 44" width="26" height="36"><path d="M16 36C8 28 2 22 2 13 2 7 6 3 11 3 13.5 3 15 5 16 7 17 5 18.5 3 21 3 26 3 30 7 30 13 30 22 24 28 16 36Z" fill="#e91e63" stroke="#c2185b" stroke-width="1"/></svg>',
+    iconSize: [26,36], iconAnchor: [13,36], popupAnchor: [0,-36], className: "",
+  }),
+  public: L.divIcon({
+    html: '<svg viewBox="0 0 32 44" width="26" height="36"><path d="M16 36C8 28 2 22 2 13 2 7 6 3 11 3 13.5 3 15 5 16 7 17 5 18.5 3 21 3 26 3 30 7 30 13 30 22 24 28 16 36Z" fill="#e91e63" stroke="#c2185b" stroke-width="1"/></svg>',
+    iconSize: [26,36], iconAnchor: [13,36], popupAnchor: [0,-36], className: "",
+  }),
+};
+
+// ======================== 地図 ========================
+const map = L.map("map").setView([35.4, 136.5], 7);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: '&copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 18,
+}).addTo(map);
+
+// ======================== 現在地 ========================
+let userMarker = null;
+let userLocation = null;
+
+function updateUserLocation(lat, lng, center) {
+  userLocation = { lat, lng };
+  if (userMarker) map.removeLayer(userMarker);
+  userMarker = L.marker([lat, lng], { icon: icons.user }).addTo(map);
+  if (center) map.setView([lat, lng], Math.max(map.getZoom(), 13));
+  document.getElementById("locateBtn").classList.remove("loading");
+  document.getElementById("locateBtn").classList.add("active");
+}
+
+function locateUser(center) {
+  if (!navigator.geolocation) { alert("お使いのブラウザは位置情報に対応していません。"); return; }
+  const btn = document.getElementById("locateBtn");
+  btn.classList.add("loading");
+  navigator.geolocation.getCurrentPosition(
+    (p) => updateUserLocation(p.coords.latitude, p.coords.longitude, center),
+    () => { btn.classList.remove("loading"); alert("現在地を取得できませんでした。"); },
+    { enableHighAccuracy: true, timeout: 10000 },
+  );
+}
+
+document.getElementById("locateBtn").addEventListener("click", () => locateUser(true));
+if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(
+    (p) => updateUserLocation(p.coords.latitude, p.coords.longitude, false),
+    () => {},
+    { enableHighAccuracy: true, timeout: 10000 },
+  );
+}
+
+// ======================== ピン描画 ========================
+let markers = [];
+
+function buildPopupContent(venue, records, isPublic) {
+  const name = venue.name;
+  const addr = venue.address || "";
+  let html = `<div class="popup-name">${name}</div>`;
+  if (addr) html += `<div class="popup-addr">${addr}</div>`;
+
+  // 個人モードでは会場単位の設備を表示（公開モードは記録ごとに表示）
+  if (!isPublic) {
+    const fi = [
+      { v: venue.food, l: "食事" },
+      { v: venue.parking, l: "駐車" },
+    ];
+    const fs = fi.map(f => {
+      if (f.v === true || f.v === "あり") return `<span>${f.l}:<span class="fac-on">あり</span></span>`;
+      if (f.v === false || f.v === "なし") return `<span>${f.l}:<span class="fac-off">なし</span></span>`;
+      return `<span>${f.l}:<span class="fac-unknown">不明</span></span>`;
+    }).join("");
+    html += `<div class="popup-facilities">${fs}</div>`;
+  }
+
+  if (records.length) {
+    html += `<div class="popup-records">`;
+    records.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    records.forEach(r => {
+      html += `<div class="popup-record">`;
+      html += `<div class="r-body">`;
+      if (r.liveName) html += `<span class="r-live">${esc(r.liveName)}</span>`;
+      if (r.date) html += `<span class="r-date">${r.date}</span>`;
+      if (r.memo) html += `<div class="r-memo">${esc(r.memo)}</div>`;
+      if (r.food !== undefined || r.parking !== undefined) {
+        const rf = r.food === true ? "あり" : r.food === false ? "なし" : "不明";
+        const rp = r.parking === true ? "あり" : r.parking === false ? "なし" : "不明";
+        html += `<div style="font-size:11px;color:#888;margin-top:2px">`;
+        html += `<span class="${rf==='あり'?'fac-on':rf==='なし'?'fac-off':'fac-unknown'}">食事:${rf}</span> `;
+        html += `<span class="${rp==='あり'?'fac-on':rp==='なし'?'fac-off':'fac-unknown'}">駐車:${rp}</span>`;
+        html += `</div>`;
+      }
+      html += `</div>`;
+      if (isPublic && r.id) {
+        html += `<div class="r-actions">`;
+        const fv = r.food === true ? "あり" : r.food === false ? "なし" : "";
+        const pv = r.parking === true ? "あり" : r.parking === false ? "なし" : "";
+        html += `<button class="r-edit" data-id="${r.id}" data-venue="${esc(name)}" data-addr="${esc(addr)}" data-lat="${venue.lat}" data-lng="${venue.lng}" data-live="${esc(r.liveName||'')}" data-date="${r.date||''}" data-memo="${esc(r.memo||'')}" data-food="${fv}" data-parking="${pv}">✎</button>`;
+        html += `<button class="r-del" data-id="${r.id}" data-live="${esc(r.liveName||'')}">✕</button>`;
+        html += `</div>`;
+      }
+      html += `</div>`;
+    });
+    html += `</div>`;
+  } else {
+    html += `<div class="popup-no-records">まだ記録がありません</div>`;
+  }
+  html += `<div class="popup-add" data-name="${esc(name)}">＋ この会場に記録を追加</div>`;
+
+  let distText = "現在地不明";
+  if (userMarker) {
+    const pos = userMarker.getLatLng();
+    distText = `現在地から ${formatDist(calcDistance(pos.lat, pos.lng, venue.lat, venue.lng))}`;
+  }
+  html += `<div class="popup-dist">${distText}</div>`;
+  return html;
+}
+
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c])); }
+function boolToSelect(v) {
+  if (v === true || v === "あり") return "あり";
+  if (v === false || v === "なし") return "なし";
+  return "";
+}
+
+function clearMarkers() {
+  markers.forEach(m => map.removeLayer(m));
+  markers = [];
+}
+
+async function renderMap() {
+  if (isPublicMode) {
+    try { await refreshPublicData(); updateModeUI(); }
+    catch (e) { publicRecords = []; publicVenueMap = new Map(); updateModeUI(e.message || "Failed to fetch"); }
+  }
+  clearMarkers();
+  const venues = await allVenues();
+  const allRecords = await getAllRecords();
+  const isPublic = isPublicMode;
+  venues.forEach(v => {
+    const icon = isPublic ? icons.public : icons.personal;
+    const marker = L.marker([v.lat, v.lng], { icon }).addTo(map);
+    marker.on("click", async (e) => {
+      const venueRecords = allRecords.filter(r => r.venueName === v.name);
+      const content = buildPopupContent(v, venueRecords, isPublic);
+      const popup = L.popup().setLatLng(e.latlng).setContent(content).openOn(map);
+      setTimeout(() => attachPopupEvents(v), 50);
+    });
+    markers.push(marker);
+  });
+}
+
+function attachPopupEvents(venue) {
+  // 「＋ この会場に記録を追加」
+  const addEl = document.querySelector(".popup-add");
+  if (addEl) {
+    addEl.addEventListener("click", () => {
+      map.closePopup();
+      document.getElementById("fName").value = addEl.dataset.name;
+      findVenueByName(addEl.dataset.name).then(v => {
+        if (v) {
+          document.getElementById("fAddress").value = v.address || "";
+          document.getElementById("fLat").value = v.lat;
+          document.getElementById("fLng").value = v.lng;
+          document.getElementById("fFood").value = boolToSelect(v.food);
+          document.getElementById("fParking").value = boolToSelect(v.parking);
+        }
+        editingId = null;
+        document.getElementById("registerBtn").textContent = "登録";
+        openForm();
+      });
+    });
+  }
+  // 編集ボタン
+  document.querySelectorAll(".r-edit").forEach(btn => {
+    btn.addEventListener("click", () => {
+      map.closePopup();
+      editingId = btn.dataset.id;
+      document.getElementById("fName").value = btn.dataset.venue;
+      document.getElementById("fAddress").value = btn.dataset.addr;
+      document.getElementById("fLat").value = btn.dataset.lat;
+      document.getElementById("fLng").value = btn.dataset.lng;
+      document.getElementById("fLive").value = btn.dataset.live;
+      document.getElementById("fDate").value = btn.dataset.date;
+      document.getElementById("fMemo").value = btn.dataset.memo;
+      document.getElementById("fFood").value = btn.dataset.food || "";
+      document.getElementById("fParking").value = btn.dataset.parking || "";
+      document.getElementById("registerBtn").textContent = "更新";
+      openForm();
+    });
+  });
+  // 削除ボタン
+  document.querySelectorAll(".r-del").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.id;
+      const label = btn.dataset.live || "この記録";
+      if (!confirm(`「${label}」を削除しますか？`)) return;
+      try {
+        await supabaseDelete(id);
+        await renderMap();
+      } catch (e) {
+        alert("削除に失敗しました: " + e.message);
+      }
+    });
+  });
+}
+
+renderMap();
+
+// ======================== 編集状態 ========================
+let editingId = null;
+
+// ======================== フォーム操作 ========================
+const formPanel = document.getElementById("formPanel");
+const overlay = document.getElementById("overlay");
+
+function openForm() {
+  const isPublic = isPublicMode;
+  formModeBadge.textContent = isPublic ? "公開" : "個人";
+  formModeBadge.className = `mode-badge ${isPublic ? "public" : "personal"}`;
+  formPanel.classList.add("open");
+  overlay.classList.add("show");
+  searchResultsEl.classList.remove("show");
+}
+function closeForm() {
+  formPanel.classList.remove("open");
+  overlay.classList.remove("show");
+  searchResultsEl.classList.remove("show");
+}
+
+document.getElementById("toggleForm").addEventListener("click", () => {
+  document.getElementById("fName").value = "";
+  document.getElementById("fAddress").value = "";
+  document.getElementById("fLat").value = "";
+  document.getElementById("fLng").value = "";
+  document.getElementById("fLive").value = "";
+  document.getElementById("fDate").value = "";
+  document.getElementById("fMemo").value = "";
+  document.getElementById("fFood").value = "";
+  document.getElementById("fParking").value = "";
+  editingId = null;
+  document.getElementById("registerBtn").textContent = "登録";
+  openForm();
+});
+document.getElementById("closeForm").addEventListener("click", closeForm);
+overlay.addEventListener("click", closeForm);
+
+map.on("click", (e) => {
+  document.getElementById("fLat").value = e.latlng.lat.toFixed(6);
+  document.getElementById("fLng").value = e.latlng.lng.toFixed(6);
+  openForm();
+});
+
+// ======================== 会場検索（ローカル + Nominatim） ========================
+const searchResultsEl = document.getElementById("searchResults");
+let searchTimer = null;
+
+function fillVenue(name, address, lat, lng, food, parking) {
+  document.getElementById("fName").value = name;
+  document.getElementById("fAddress").value = address || "";
+  document.getElementById("fLat").value = lat;
+  document.getElementById("fLng").value = lng;
+  document.getElementById("fFood").value = boolToSelect(food);
+  document.getElementById("fParking").value = boolToSelect(parking);
+  searchResultsEl.classList.remove("show");
+}
+
+function showResults(items) {
+  if (!items.length) { searchResultsEl.classList.remove("show"); return; }
+  searchResultsEl.innerHTML = items.map(item =>
+    `<div class="sr-item" data-lat="${item.lat}" data-lng="${item.lng}" data-name="${esc(item.name)}" data-addr="${esc(item.addr)}" data-food="${item.food||''}" data-parking="${item.parking||''}">
+      <div><span class="sr-name">${esc(item.name)}</span><span class="sr-source">${esc(item.src)}</span></div>
+      <div class="sr-addr">${esc(item.addr)}</div>
+    </div>`
+  ).join("");
+  searchResultsEl.classList.add("show");
+  // click handlers
+  searchResultsEl.querySelectorAll(".sr-item").forEach(el => {
+    el.addEventListener("click", () => {
+      fillVenue(el.dataset.name, el.dataset.addr, parseFloat(el.dataset.lat), parseFloat(el.dataset.lng), el.dataset.food, el.dataset.parking);
+    });
+  });
+}
+
+async function doSearch(query) {
+  if (!query) { searchResultsEl.classList.remove("show"); return; }
+
+  // ローカル会場を先に検索
+  const all = await allVenues();
+  const local = all.filter(v =>
+    v.name.toLowerCase().includes(query.toLowerCase()) ||
+    (v.address && v.address.toLowerCase().includes(query.toLowerCase()))
+  ).slice(0, 5).map(v => ({ ...v, addr: v.address || "", src: "登録済み" }));
+
+  if (local.length) {
+    showResults(local);
+    return;
+  }
+
+  // Nominatim
+  const btn = document.getElementById("searchBtn");
+  btn.disabled = true; btn.textContent = "検索中…";
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=5&accept-language=ja&countrycodes=jp`;
+    const res = await fetch(url, { headers: { "User-Agent": "SansenMap/1.0" } });
+    const data = await res.json();
+    if (!data.length) {
+      searchResultsEl.innerHTML = `<div class="sr-note">見つかりませんでした。手動で入力してください</div>`;
+      searchResultsEl.classList.add("show");
+      return;
+    }
+    showResults(data.map(d => ({
+      name: d.display_name.split(",")[0],
+      addr: d.display_name,
+      lat: parseFloat(d.lat),
+      lng: parseFloat(d.lon),
+      food: null,
+      parking: null,
+      src: "Nominatim",
+    })));
+  } catch {
+    searchResultsEl.innerHTML = `<div class="sr-note">検索に失敗しました</div>`;
+    searchResultsEl.classList.add("show");
+  } finally {
+    btn.disabled = false; btn.textContent = "検索";
+  }
+}
+
+document.getElementById("searchBtn").addEventListener("click", () => {
+  doSearch(document.getElementById("fName").value.trim());
+});
+
+document.getElementById("fName").addEventListener("input", function() {
+  clearTimeout(searchTimer);
+  const q = this.value.trim();
+  if (q.length < 2) { searchResultsEl.classList.remove("show"); return; }
+  searchTimer = setTimeout(() => doSearch(q), 300);
+});
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".search-wrap")) searchResultsEl.classList.remove("show");
+});
+
+// ======================== 登録／更新処理 ========================
+document.getElementById("registerBtn").addEventListener("click", async () => {
+  const name = document.getElementById("fName").value.trim();
+  const address = document.getElementById("fAddress").value.trim();
+  const lat = parseFloat(document.getElementById("fLat").value);
+  const lng = parseFloat(document.getElementById("fLng").value);
+  const liveName = document.getElementById("fLive").value.trim();
+  const date = document.getElementById("fDate").value;
+  const memo = document.getElementById("fMemo").value.trim();
+  const food = document.getElementById("fFood").value;
+  const parking = document.getElementById("fParking").value;
+
+  if (!name) { alert("会場名を入力してください。"); return; }
+  if (isNaN(lat) || isNaN(lng)) { alert("緯度・経度を入力してください。"); return; }
+
+  if (isPublicMode) {
+    const toBool = (v) => v === "あり" ? true : v === "なし" ? false : null;
+    const pubRow = { name, address, lat, lng, livename: liveName, date, comment: memo, food: toBool(food), parking: toBool(parking) };
+    if (editingId) {
+      try {
+        await supabaseUpdate(editingId, pubRow);
+        editingId = null;
+        document.getElementById("registerBtn").textContent = "登録";
+      } catch (e) { alert("更新に失敗しました: " + (e.message || e)); return; }
+    } else {
+      try {
+        const result = await supabaseInsert(pubRow);
+        if (!result) throw new Error("挿入した行の取得に失敗しました。テーブルに id カラムが存在するか確認してください。");
+      } catch (e) { alert("登録に失敗しました: " + (e.message || e)); return; }
+    }
+  } else {
+    // 個人モード（既存の localStorage 処理）
+    if (editingId) {
+      const records = getLocalRecords();
+      const idx = records.findIndex(r => r.id === editingId);
+      if (idx !== -1) {
+        records[idx] = { ...records[idx], venueName: name, liveName, date, memo };
+        setLocalRecords(records);
+        // venue info も更新
+        let venues = getLocalVenues();
+        const vi = venues.findIndex(v => v.name === name);
+        if (vi !== -1) { venues[vi] = { ...venues[vi], address, lat, lng, food, parking }; setLocalVenues(venues); }
+      }
+      editingId = null;
+      document.getElementById("registerBtn").textContent = "登録";
+    } else {
+      let venues = getLocalVenues();
+      const existing = venues.find(v => v.name === name);
+      if (existing) {
+        if (existing.food == null && food) existing.food = food;
+        if (existing.parking == null && parking) existing.parking = parking;
+        setLocalVenues(venues);
+      } else if (!SAMPLE_VENUES.some(s => s.name === name)) {
+        venues.push({ name, address, lat, lng, food, parking });
+        setLocalVenues(venues);
+      } else {
+        const sv = SAMPLE_VENUES.find(s => s.name === name);
+        if (sv) {
+          venues.push({ name: sv.name, address: sv.address || address, lat: sv.lat, lng: sv.lng, food, parking });
+          setLocalVenues(venues);
+        }
+      }
+      const records = getLocalRecords();
+      records.push({ id: uid(), venueName: name, liveName, date, memo });
+      setLocalRecords(records);
+    }
+  }
+
+  // フォームリセット
+  document.getElementById("fName").value = "";
+  document.getElementById("fAddress").value = "";
+  document.getElementById("fLat").value = "";
+  document.getElementById("fLng").value = "";
+  document.getElementById("fLive").value = "";
+  document.getElementById("fDate").value = "";
+  document.getElementById("fMemo").value = "";
+  document.getElementById("fFood").value = "";
+  document.getElementById("fParking").value = "";
+
+  await renderMap();
+  closeForm();
+});
+
+// ======================== datalist ========================
+async function updateDatalist() {
+  const dl = document.getElementById("venueList");
+  const venues = await allVenues();
+  dl.innerHTML = venues.map(v => `<option value="${esc(v.name)}">`).join("");
+}
+
+setTimeout(async () => { await updateDatalist(); }, 100);
+
+document.getElementById("fName").addEventListener("input", async function() {
+  const v = await findVenueByName(this.value);
+  if (v) {
+    document.getElementById("fAddress").value = v.address || "";
+    document.getElementById("fLat").value = v.lat;
+    document.getElementById("fLng").value = v.lng;
+    document.getElementById("fFood").value = boolToSelect(v.food);
+    document.getElementById("fParking").value = boolToSelect(v.parking);
+  }
+});
+</script>
+</body>
+</html>
